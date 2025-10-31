@@ -60,4 +60,6 @@ coverage/
 *-old.html
 *-old.js
 *-old.css
-profile-content-old.html
+*-backup.html
+*-backup.js
+*-backup.css
