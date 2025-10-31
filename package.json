@@ -1,0 +1,36 @@
+{
+  "name": "captea-platform",
+  "version": "1.0.0",
+  "description": "CAPTEA - A Substack-inspired campus social platform for USIU students. Built with vanilla JavaScript for rapid prototyping.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "share": "node share-server.js",
+    "dev": "node start-dev.js",
+    "prod": "NODE_ENV=production node server.js"
+  },
+  "keywords": [
+    "social-platform",
+    "campus",
+    "spa",
+    "vanilla-js",
+    "prototype"
+  ],
+  "author": "Luiz Gubang",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yourusername/captea-platform"
+  },
+  "engines": {
+    "node": ">=14.0.0",
+    "npm": ">=6.0.0"
+  },
+  "dependencies": {
+    "express": "^4.18.2"
+  },
+  "devDependencies": {
+    "chalk": "^4.1.2",
+    "ngrok": "^4.3.3"
+  }
+}

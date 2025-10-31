@@ -1,0 +1,377 @@
+<!-- Phase 1 Design System Demo -->
+<header class="top-bar">
+  <h2>🎨 Design System - Phase 1</h2>
+</header>
+
+<div style="max-width: 100%">
+  <!-- Color System -->
+  <section style="margin-bottom: 3rem">
+    <h3 style="margin-bottom: 1.5rem; font-size: 1.5rem; font-weight: 700">
+      Semantic Colors
+    </h3>
+
+    <div
+      style="
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 1rem;
+      "
+    >
+      <div
+        class="bg-success"
+        style="padding: 1.5rem; border-radius: 1rem; text-align: center"
+      >
+        <strong>Success</strong>
+        <p style="margin-top: 0.5rem; font-size: 0.875rem">Positive actions</p>
+      </div>
+
+      <div
+        class="bg-warning"
+        style="padding: 1.5rem; border-radius: 1rem; text-align: center"
+      >
+        <strong>Warning</strong>
+        <p style="margin-top: 0.5rem; font-size: 0.875rem">Caution needed</p>
+      </div>
+
+      <div
+        class="bg-error"
+        style="padding: 1.5rem; border-radius: 1rem; text-align: center"
+      >
+        <strong>Error</strong>
+        <p style="margin-top: 0.5rem; font-size: 0.875rem">Critical issues</p>
+      </div>
+
+      <div
+        class="bg-info"
+        style="padding: 1.5rem; border-radius: 1rem; text-align: center"
+      >
+        <strong>Info</strong>
+        <p style="margin-top: 0.5rem; font-size: 0.875rem">Helpful hints</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Typography -->
+  <section style="margin-bottom: 3rem">
+    <h3 style="margin-bottom: 1.5rem; font-size: 1.5rem; font-weight: 700">
+      Typography Scale
+    </h3>
+
+    <div
+      style="
+        background: var(--bg-primary);
+        padding: 2rem;
+        border-radius: 1rem;
+        border: 1px solid var(--border-color);
+      "
+    >
+      <p class="text-4xl font-bold" style="margin-bottom: 1rem">
+        Heading 4XL - Bold
+      </p>
+      <p class="text-3xl font-semibold" style="margin-bottom: 1rem">
+        Heading 3XL - Semibold
+      </p>
+      <p class="text-2xl font-semibold" style="margin-bottom: 1rem">
+        Heading 2XL - Semibold
+      </p>
+      <p class="text-xl font-medium" style="margin-bottom: 1rem">
+        Heading XL - Medium
+      </p>
+      <p class="text-lg" style="margin-bottom: 1rem">Large text for emphasis</p>
+      <p class="text-base leading-relaxed">
+        Base text with relaxed line height (1.7) for optimal readability. This
+        is the default body text size used throughout the platform.
+      </p>
+      <p class="text-sm text-secondary" style="margin-top: 0.5rem">
+        Small text for captions and metadata
+      </p>
+      <p class="text-xs text-tertiary" style="margin-top: 0.5rem">
+        Extra small text for labels
+      </p>
+    </div>
+  </section>
+
+  <!-- Buttons -->
+  <section style="margin-bottom: 3rem">
+    <h3 style="margin-bottom: 1.5rem; font-size: 1.5rem; font-weight: 700">
+      Button Variants
+    </h3>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 1rem">
+      <button class="btn btn-primary">
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path d="M5 12h14M12 5l7 7-7 7" />
+        </svg>
+        Primary Button
+      </button>
+
+      <button class="btn btn-success">Success Action</button>
+      <button class="btn btn-warning">Warning Action</button>
+      <button class="btn btn-error">Delete Action</button>
+      <button class="btn btn-ghost">Cancel</button>
+    </div>
+  </section>
+
+  <!-- Badges -->
+  <section style="margin-bottom: 3rem">
+    <h3 style="margin-bottom: 1.5rem; font-size: 1.5rem; font-weight: 700">
+      Badges
+    </h3>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 1rem; align-items: center">
+      <span class="badge badge-success">Active</span>
+      <span class="badge badge-warning">Pending</span>
+      <span class="badge badge-error">Failed</span>
+      <span class="badge badge-info">New Feature</span>
+      <span class="badge badge-primary">CAPTEA Pro</span>
+    </div>
+  </section>
+
+  <!-- Loading States -->
+  <section style="margin-bottom: 3rem">
+    <h3 style="margin-bottom: 1.5rem; font-size: 1.5rem; font-weight: 700">
+      Loading States
+    </h3>
+
+    <div
+      style="
+        background: var(--bg-primary);
+        padding: 2rem;
+        border-radius: 1rem;
+        border: 1px solid var(--border-color);
+      "
+    >
+      <h4 style="margin-bottom: 1rem; font-weight: 600">Spinners</h4>
+      <div
+        style="
+          display: flex;
+          gap: 2rem;
+          align-items: center;
+          margin-bottom: 2rem;
+        "
+      >
+        <div class="loading-spinner"></div>
+        <div class="loading-spinner-lg"></div>
+      </div>
+
+      <h4 style="margin-bottom: 1rem; font-weight: 600">Skeleton Loaders</h4>
+      <div style="display: flex; gap: 1rem; margin-bottom: 1rem">
+        <div class="skeleton skeleton-avatar"></div>
+        <div style="flex: 1">
+          <div class="skeleton skeleton-title"></div>
+          <div class="skeleton skeleton-text"></div>
+          <div class="skeleton skeleton-text" style="width: 80%"></div>
+        </div>
+      </div>
+      <div class="skeleton skeleton-card"></div>
+
+      <h4 style="margin-top: 2rem; margin-bottom: 1rem; font-weight: 600">
+        Progress Bar
+      </h4>
+      <div class="progress-bar">
+        <div class="progress-bar-fill" style="width: 65%"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Shadow Elevation -->
+  <section style="margin-bottom: 3rem">
+    <h3 style="margin-bottom: 1.5rem; font-size: 1.5rem; font-weight: 700">
+      Shadow Elevation Levels
+    </h3>
+
+    <div
+      style="
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 1.5rem;
+      "
+    >
+      <div
+        class="elevation-1"
+        style="
+          background: var(--bg-primary);
+          padding: 2rem;
+          border-radius: 1rem;
+          text-align: center;
+        "
+      >
+        <strong>Level 1</strong>
+        <p
+          style="
+            margin-top: 0.5rem;
+            font-size: 0.875rem;
+            color: var(--text-secondary);
+          "
+        >
+          Subtle
+        </p>
+      </div>
+
+      <div
+        class="elevation-2"
+        style="
+          background: var(--bg-primary);
+          padding: 2rem;
+          border-radius: 1rem;
+          text-align: center;
+        "
+      >
+        <strong>Level 2</strong>
+        <p
+          style="
+            margin-top: 0.5rem;
+            font-size: 0.875rem;
+            color: var(--text-secondary);
+          "
+        >
+          Soft
+        </p>
+      </div>
+
+      <div
+        class="elevation-3"
+        style="
+          background: var(--bg-primary);
+          padding: 2rem;
+          border-radius: 1rem;
+          text-align: center;
+        "
+      >
+        <strong>Level 3</strong>
+        <p
+          style="
+            margin-top: 0.5rem;
+            font-size: 0.875rem;
+            color: var(--text-secondary);
+          "
+        >
+          Medium
+        </p>
+      </div>
+
+      <div
+        class="elevation-4"
+        style="
+          background: var(--bg-primary);
+          padding: 2rem;
+          border-radius: 1rem;
+          text-align: center;
+        "
+      >
+        <strong>Level 4</strong>
+        <p
+          style="
+            margin-top: 0.5rem;
+            font-size: 0.875rem;
+            color: var(--text-secondary);
+          "
+        >
+          Lifted
+        </p>
+      </div>
+
+      <div
+        class="elevation-5"
+        style="
+          background: var(--bg-primary);
+          padding: 2rem;
+          border-radius: 1rem;
+          text-align: center;
+        "
+      >
+        <strong>Level 5</strong>
+        <p
+          style="
+            margin-top: 0.5rem;
+            font-size: 0.875rem;
+            color: var(--text-secondary);
+          "
+        >
+          Floating
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Text Utilities -->
+  <section style="margin-bottom: 3rem">
+    <h3 style="margin-bottom: 1.5rem; font-size: 1.5rem; font-weight: 700">
+      Text Utilities
+    </h3>
+
+    <div
+      style="
+        background: var(--bg-primary);
+        padding: 2rem;
+        border-radius: 1rem;
+        border: 1px solid var(--border-color);
+      "
+    >
+      <p
+        class="truncate"
+        style="
+          margin-bottom: 1rem;
+          max-width: 300px;
+          background: var(--bg-secondary);
+          padding: 0.5rem;
+          border-radius: 0.5rem;
+        "
+      >
+        This is a very long text that will be truncated with ellipsis when it
+        overflows its container
+      </p>
+
+      <p
+        class="line-clamp-2"
+        style="
+          background: var(--bg-secondary);
+          padding: 0.5rem;
+          border-radius: 0.5rem;
+        "
+      >
+        This text demonstrates line clamping. It will show only 2 lines and then
+        add an ellipsis. This is useful for previews and cards where you want to
+        limit the text height but still show multiple lines of content.
+      </p>
+    </div>
+  </section>
+
+  <!-- Success Message -->
+  <div
+    style="
+      background: var(--success-light);
+      color: var(--success-dark);
+      padding: 1.5rem;
+      border-radius: 1rem;
+      margin-top: 2rem;
+      border: 1px solid var(--success);
+    "
+  >
+    <strong style="display: flex; align-items: center; gap: 0.5rem">
+      <svg
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.5"
+      >
+        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+        <polyline points="22 4 12 14.01 9 11.01"></polyline>
+      </svg>
+      Phase 1 Complete!
+    </strong>
+    <p style="margin-top: 0.5rem; margin-left: 1.75rem">
+      Enhanced color system ✓ Typography improvements ✓ Consistent spacing ✓
+      Loading states ✓
+    </p>
+  </div>
+</div>
