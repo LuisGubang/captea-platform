@@ -278,16 +278,26 @@ document.addEventListener("DOMContentLoaded", () => {
     },
 
     handleInitialPageLoad() {
-      const initialPath =
-        globalThis.location.pathname === "/" ||
-        globalThis.location.pathname === "/captea-dashboard/"
-          ? "/index.html"
-          : globalThis.location.pathname;
-      this.loadPage(initialPath, false);
+      // Derive a filename (e.g. `index.html`) from the current URL path so
+      // the app works whether the site is served from the repository root,
+      // from `/public`, or from a sub-path used by some dev servers.
+      const lastSegment = globalThis.location.pathname.split("/").pop();
+      const initialFile =
+        lastSegment && lastSegment.length ? lastSegment : "index.html";
+      this.loadPage(initialFile, false);
     },
 
     async loadPage(path, pushState = true) {
-      const contentPath = "html/" + path.replace(".html", "-content.html");
+      // Normalize incoming path to a filename (e.g. 'index.html') so fetch
+      // always targets the `public/html/<name>-content.html` file regardless
+      // of leading slashes or parent directories in the provided path.
+      let filename = "index.html";
+      if (typeof path === "string") {
+        const seg = path.split("/").pop();
+        if (seg && seg.length) filename = seg;
+      }
+
+      const contentPath = `html/${filename.replace(".html", "-content.html")}`;
       try {
         const response = await fetch(contentPath);
         if (!response.ok) throw new Error("Page not found");
@@ -296,16 +306,39 @@ document.addEventListener("DOMContentLoaded", () => {
         this.elements.mainContent.innerHTML = html;
         this.elements.mainContent.classList.add("page-transition");
 
-        const pageTitle = path.split("/").pop().replace(".html", "");
+        const pageTitle = filename.replace(".html", "");
         const pageName =
           pageTitle.charAt(0).toUpperCase() + pageTitle.slice(1) || "Dashboard";
         document.title = `CAPTEA - ${pageName}`;
 
         if (pushState) {
-          history.pushState({ path }, "", path);
+          // Use the normalized filename as history state and URL so popstate
+          // handlers and future loads receive a consistent path format.
+          history.pushState({ path: filename }, "", filename);
         }
-        this.updateActiveNav(path);
+        this.updateActiveNav(filename);
         this.attachDynamicEventListeners();
+        // Start/stop features depending on the page
+        if (filename === "index.html") {
+          this.startLiveFeed();
+          // Load server-backed feed when visiting home
+          if (this.api && typeof this.loadFeed === "function") {
+            this.loadFeed().catch((err) => {
+              console.warn("Could not load server feed:", err);
+            });
+          }
+        } else {
+          // stop live feed when not on home
+          this.stopLiveFeed();
+        }
+
+        if (filename === "chat.html") {
+          // initialize chat bot (adds follower and schedules messages)
+          if (this.chatBot && typeof this.chatBot.init === "function") {
+            this.chatBot.init();
+          }
+        }
+
         this.animateContentIn();
         this.announce(`Navigated to ${pageName} page`);
       } catch (error) {
@@ -874,6 +907,18 @@ document.addEventListener("DOMContentLoaded", () => {
 
         chatInput.value = "";
         this.announce("Message sent");
+
+        // Let the chat bot possibly respond to this message
+        try {
+          if (
+            this.chatBot &&
+            typeof this.chatBot.onUserMessage === "function"
+          ) {
+            this.chatBot.onUserMessage(messageText);
+          }
+        } catch (err) {
+          console.error("chatBot error:", err);
+        }
       };
 
       if (sendBtn) {
@@ -954,34 +999,244 @@ document.addEventListener("DOMContentLoaded", () => {
       });
     },
 
-    createNewPost(content) {
-      const feed = document.querySelector(".feed");
-      if (!feed) return;
+    // Client API wrapper for posts and interactions
+    api: {
+      async request(path, opts = {}) {
+        try {
+          const res = await fetch(path, opts);
+          if (!res.ok) {
+            const text = await res.text().catch(() => "");
+            throw new Error(text || res.statusText || "Network error");
+          }
+          return await res.json();
+        } catch (err) {
+          throw err;
+        }
+      },
 
-      const post = document.createElement("article");
-      post.className = "post";
-      post.innerHTML = `
+      getPosts(page = 1, limit = 10) {
+        return this.request(`/api/posts?page=${page}&limit=${limit}`);
+      },
+
+      createPost(content) {
+        return this.request(`/api/posts`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ content }),
+        });
+      },
+
+      likePost(id) {
+        return this.request(`/api/posts/${id}/like`, { method: "POST" });
+      },
+
+      commentPost(id, text) {
+        return this.request(`/api/posts/${id}/comment`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text }),
+        });
+      },
+
+      repost(id) {
+        return this.request(`/api/posts/${id}/repost`, { method: "POST" });
+      },
+    },
+
+    // Render a post object into a DOM element. Accepts optional localImage for drafts.
+    renderPostElement(post, localImage) {
+      const feed = document.querySelector(".feed");
+      if (!feed) return null;
+
+      const postEl = document.createElement("article");
+      postEl.className = "post";
+
+      const timestamp = post.createdAt || "Just now";
+      const authorName =
+        (post.author && (post.author.fullname || post.author.username)) ||
+        "You";
+      const initials = authorName.substring(0, 2).toUpperCase();
+
+      const likes = post.likes ? post.likes.length : post.likeCount || 0;
+      const comments = post.comments
+        ? post.comments.length
+        : post.commentCount || 0;
+      const shares = post.reposts ? post.reposts.length : post.repostCount || 0;
+
+      postEl.innerHTML = `
         <div class="post-header">
-            <div class="user-avatar">CP</div>
-            <div class="post-meta">
-                <h3>You</h3>
-                <p class="post-time">Just now</p>
-            </div>
+          <div class="user-avatar">${initials}</div>
+          <div class="post-meta">
+            <h3>${authorName}</h3>
+            <p class="post-time">${timestamp}</p>
+          </div>
         </div>
-        <div class="post-content"><p>${content}</p></div>
+        <div class="post-content">
+          <p>${this.escapeHtml(post.content || "")}</p>
+          ${
+            localImage
+              ? `<img src="${localImage}" alt="Post" class="post-image" />`
+              : post.image
+              ? `<img src="${post.image}" alt="Post" class="post-image" />`
+              : ""
+          }
+        </div>
         <div class="post-stats">
-            <span>0 likes</span><span>0 comments</span>
+          <span class="likes-count">${likes} likes</span>
+          <span class="comments-count">${comments} comments</span>
+          <span class="shares-count">${shares} shares</span>
         </div>
         <div class="post-actions">
-            <button class="post-action-btn">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
-              Like
-            </button>
-            <button class="post-action-btn">Comment</button>
+          <button class="post-action-btn btn-like">Like</button>
+          <button class="post-action-btn btn-comment">Comment</button>
+          <button class="post-action-btn btn-share">Share</button>
         </div>
-    `;
-      feed.prepend(post);
+      `;
+
+      // Attach handlers
+      const likeBtn = postEl.querySelector(".btn-like");
+      const commentBtn = postEl.querySelector(".btn-comment");
+      const shareBtn = postEl.querySelector(".btn-share");
+
+      if (likeBtn) {
+        likeBtn.addEventListener("click", async () => {
+          try {
+            await this.api.likePost(post.id);
+            // optimistic UI: toggle like count text
+            const lc = postEl.querySelector(".likes-count");
+            let n = parseInt((lc.textContent || "0").split(" ")[0], 10) || 0;
+            // naive toggle (no per-user tracking on client)
+            n = n + 1;
+            lc.textContent = `${n} likes`;
+          } catch (err) {
+            this.toast.error("Failed to like post");
+            console.error(err);
+          }
+        });
+      }
+
+      if (commentBtn) {
+        commentBtn.addEventListener("click", async () => {
+          const text = prompt("Write a comment:");
+          if (!text) return;
+          try {
+            await this.api.commentPost(post.id, text);
+            const cc = postEl.querySelector(".comments-count");
+            let n = parseInt((cc.textContent || "0").split(" ")[0], 10) || 0;
+            n = n + 1;
+            cc.textContent = `${n} comments`;
+            this.toast.success("Comment added");
+          } catch (err) {
+            this.toast.error("Failed to add comment");
+            console.error(err);
+          }
+        });
+      }
+
+      if (shareBtn) {
+        shareBtn.addEventListener("click", async () => {
+          try {
+            await this.api.repost(post.id);
+            const sc = postEl.querySelector(".shares-count");
+            let n = parseInt((sc.textContent || "0").split(" ")[0], 10) || 0;
+            n = n + 1;
+            sc.textContent = `${n} shares`;
+            this.toast.success("Post shared");
+          } catch (err) {
+            this.toast.error("Failed to share post");
+            console.error(err);
+          }
+        });
+      }
+
+      feed.insertBefore(postEl, feed.firstChild);
       this.animateContentIn();
+      return postEl;
+    },
+
+    // Small helper to escape HTML to avoid basic XSS from content
+    escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/\"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    },
+
+    // Load posts from server and render into feed (clears existing feed)
+    async loadFeed(page = 1, limit = 10) {
+      const feed = document.querySelector(".feed");
+      if (!feed) return;
+      try {
+        const data = await this.api.getPosts(page, limit);
+        const posts = data && data.posts ? data.posts : [];
+        // clear existing feed content before rendering server posts
+        feed.innerHTML = "";
+        for (const p of posts.reverse()) {
+          // render each post; server returns serialized post objects
+          this.renderPostElement(p);
+        }
+      } catch (err) {
+        console.warn("loadFeed error:", err);
+      }
+    },
+
+    // Primary create post entrypoint used by composer and other places.
+    async createNewPost(content, image) {
+      // Try server API first, fallback to local rendering
+      try {
+        const created = await this.api.createPost(content);
+        // Render using server response (server may not include image)
+        this.renderPostElement(created, image);
+        this.toast.success("Your post has been published!");
+      } catch (err) {
+        console.warn("Post API failed, falling back to local render:", err);
+        // Local fallback (same visual as before)
+        const feed = document.querySelector(".feed");
+        if (!feed) return;
+
+        const post = document.createElement("article");
+        post.className = "post";
+
+        const timestamp = "Just now";
+        const userName = this.auth.currentUser
+          ? this.auth.currentUser.username
+          : "You";
+        const userInitials = userName.substring(0, 2).toUpperCase();
+
+        post.innerHTML = `
+          <div class="post-header">
+            <div class="user-avatar">${userInitials}</div>
+            <div class="post-meta">
+              <h3>${userName}</h3>
+              <p class="post-time">${timestamp}</p>
+            </div>
+            <button class="more-btn">⋯</button>
+          </div>
+          <div class="post-content">
+            <p>${this.escapeHtml(content)}</p>
+            ${
+              image
+                ? `<img src="${image}" alt="Post" class="post-image" />`
+                : ""
+            }
+          </div>
+          <div class="post-stats">
+            <span>0 likes</span>
+            <span>0 comments</span>
+            <span>0 shares</span>
+          </div>
+          <div class="post-actions">
+            <button class="post-action-btn">Like</button>
+            <button class="post-action-btn">Comment</button>
+            <button class="post-action-btn">Share</button>
+          </div>
+        `;
+
+        feed.insertBefore(post, feed.firstChild);
+        this.animateContentIn();
+      }
     },
 
     animateContentIn() {
@@ -1406,65 +1661,263 @@ document.addEventListener("DOMContentLoaded", () => {
       });
     },
 
-    createNewPost(content, image) {
+    // ---------------------------
+    // Live Feed (simulated)
+    // ---------------------------
+    liveFeedStarted: false,
+    liveFeedInterval: null,
+
+    startLiveFeed() {
+      if (this.liveFeedStarted) return;
+      this.liveFeedStarted = true;
+
+      // Inject a new simulated post at random intervals (25-45s)
+      const schedule = () => {
+        const delay = 25000 + Math.floor(Math.random() * 20000);
+        this.liveFeedInterval = setTimeout(() => {
+          this.injectLivePost();
+          schedule();
+        }, delay);
+      };
+
+      // First post after a short delay so user sees activity
+      setTimeout(() => this.injectLivePost(), 8000);
+      schedule();
+    },
+
+    stopLiveFeed() {
+      this.liveFeedStarted = false;
+      if (this.liveFeedInterval) clearTimeout(this.liveFeedInterval);
+      this.liveFeedInterval = null;
+    },
+
+    injectLivePost() {
+      const authors = [
+        { name: "Ava Williams", initials: "AV", color: "#ed64a6" },
+        { name: "Liam Johnson", initials: "LI", color: "#5a67d8" },
+        { name: "John Doe", initials: "JD", color: "#f59e0b" },
+        { name: "Zuri Njoroge", initials: "ZN", color: "#10b981" },
+        { name: "Tamu F.", initials: "TF", color: "#7c3aed" },
+      ];
+
+      const templates = [
+        "Campus coffee line is so long this morning ☕️ — anyone brave enough?",
+        "Fresh study notes uploaded for CS101, check the attachments!",
+        "Anyone forming a group for the hackathon? Looking for 2 more devs.",
+        "Free pizza outside the student centre in 30 mins! 🍕",
+        "Late night coding session — who else is pulling an all-nighter?",
+      ];
+
+      const author = authors[Math.floor(Math.random() * authors.length)];
+      const text = templates[Math.floor(Math.random() * templates.length)];
+
       const feed = document.querySelector(".feed");
       if (!feed) return;
 
       const post = document.createElement("article");
-      post.className = "post";
-
-      const timestamp = "Just now";
-      const userName = this.auth.currentUser
-        ? this.auth.currentUser.username
-        : "You";
-      const userInitials = userName.substring(0, 2).toUpperCase();
-
+      post.className = "post live-post";
       post.innerHTML = `
         <div class="post-header">
-          <div class="user-avatar">${userInitials}</div>
+          <div class="user-avatar" style="background: ${author.color}">${author.initials}</div>
           <div class="post-meta">
-            <h3>${userName}</h3>
-            <p class="post-time">${timestamp}</p>
+            <h3>${author.name}</h3>
+            <p class="post-time">Just now</p>
           </div>
-          <button class="more-btn">⋯</button>
         </div>
-        <div class="post-content">
-          <p>${content}</p>
-          ${image ? `<img src="${image}" alt="Post" class="post-image" />` : ""}
-        </div>
-        <div class="post-stats">
-          <span>0 likes</span>
-          <span>0 comments</span>
-          <span>0 shares</span>
-        </div>
-        <div class="post-actions">
-          <button class="post-action-btn">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
-            </svg>
-            Like
-          </button>
-          <button class="post-action-btn">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-            </svg>
-            Comment
-          </button>
-          <button class="post-action-btn">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="18" cy="5" r="3"></circle>
-              <circle cx="6" cy="12" r="3"></circle>
-              <circle cx="18" cy="19" r="3"></circle>
-              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
-              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
-            </svg>
-            Share
-          </button>
-        </div>
+        <div class="post-content"><p>${text}</p></div>
+        <div class="post-stats"><span>• Live</span></div>
       `;
 
       feed.insertBefore(post, feed.firstChild);
       this.animateContentIn();
+
+      // briefly flash live indicator in the sidebar if present
+      const liveIndicator = document.querySelector(
+        ".live-indicator .pulse-dot"
+      );
+      if (liveIndicator) {
+        liveIndicator.classList.add("pulse-flash");
+        setTimeout(() => liveIndicator.classList.remove("pulse-flash"), 1400);
+      }
+    },
+
+    // ---------------------------
+    // Simple Chat Follower Bot
+    // ---------------------------
+    chatBot: {
+      inited: false,
+      id: "follower-bot",
+      name: "Tamu F.",
+      avatar: "TF",
+      messages: [
+        "Nice one! I can help with that.",
+        "Count me in for the hackathon!",
+        "I'll drop my notes in the group folder.",
+        "That pizza offer is 🔥 — thanks for the heads up!",
+        "Amazing — love this idea. Let's chat later about details.",
+      ],
+      intervalId: null,
+
+      init() {
+        if (this.inited) return;
+        this.inited = true;
+        this.addToChatList();
+        this.scheduleNext();
+      },
+
+      addToChatList() {
+        const chatList = document.querySelector(".chat-list");
+        if (!chatList) return;
+
+        // Don't add if already present
+        if (chatList.querySelector(`[data-chat="${this.id}"]`)) return;
+
+        const item = document.createElement("div");
+        item.className = "chat-item";
+        item.setAttribute("data-chat", this.id);
+        item.innerHTML = `
+          <div class="chat-item-avatar">
+            <div class="user-avatar" style="background: linear-gradient(135deg,#7c3aed,#c084fc)">${this.avatar}</div>
+            <span class="online-indicator"></span>
+          </div>
+          <div class="chat-item-content">
+            <div class="chat-item-header">
+              <h4>${this.name}</h4>
+              <span class="chat-time">now</span>
+            </div>
+            <div class="chat-item-preview">
+              <p class="truncate">Hey! I'm your follower — say hi 👋</p>
+              <span class="unread-badge" style="display:none">0</span>
+            </div>
+          </div>
+        `;
+
+        // Prepend to chat list so it's easy to find
+        chatList.insertBefore(item, chatList.firstChild);
+
+        // Make clickable like the others
+        item.addEventListener("click", () => {
+          const chatItems = document.querySelectorAll(".chat-item");
+          chatItems.forEach((ci) => ci.classList.remove("active"));
+          item.classList.add("active");
+
+          // Update header
+          const headerName = document.querySelector(".chat-main-user-info h3");
+          const headerStatus = document.querySelector(".chat-main-user-info p");
+          const headerAvatar = document.querySelector(
+            ".chat-main-user .user-avatar"
+          );
+          if (headerName) headerName.textContent = this.name;
+          if (headerStatus) headerStatus.textContent = "Online";
+          if (headerAvatar) headerAvatar.textContent = this.avatar;
+
+          // Load a friendly starter message
+          const sample = [
+            {
+              type: "received",
+              text: "Hey! Nice to connect with you.",
+              time: "Just now",
+            },
+          ];
+          const root = app; // reference outer app
+          if (root && typeof root.loadChatMessages === "function") {
+            root.loadChatMessages(sample, this.avatar);
+          }
+        });
+      },
+
+      sendBotMessage(text, chatId = this.id) {
+        const chatListItem = document.querySelector(`[data-chat="${chatId}"]`);
+        if (chatListItem) {
+          // update preview and time
+          const preview = chatListItem.querySelector(
+            ".chat-item-preview p.truncate"
+          );
+          const timeEl = chatListItem.querySelector(".chat-time");
+          if (preview) preview.textContent = text;
+          if (timeEl) timeEl.textContent = "now";
+
+          // if this chat is active, append message to messages pane
+          const active = chatListItem.classList.contains("active");
+          const chatMessages = document.getElementById("chatMessages");
+          if (active && chatMessages) {
+            // remove typing indicator if present
+            const typing = chatMessages.querySelector(".typing-indicator");
+            if (typing) typing.remove();
+
+            const messageDiv = document.createElement("div");
+            messageDiv.className = "message received";
+            messageDiv.innerHTML = `
+              <div class="message-avatar">
+                <div class="user-avatar">${this.avatar}</div>
+              </div>
+              <div class="message-content">
+                <div class="message-bubble"><p>${text}</p></div>
+                <span class="message-time">Just now</span>
+              </div>
+            `;
+            chatMessages.appendChild(messageDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+          } else if (chatListItem) {
+            // show unread badge
+            const badge = chatListItem.querySelector(".unread-badge");
+            if (badge) {
+              const current = parseInt(badge.textContent || "0", 10) || 0;
+              badge.textContent = current + 1;
+              badge.style.display = "inline-block";
+            }
+          }
+        }
+      },
+
+      scheduleNext() {
+        const delay = 20000 + Math.floor(Math.random() * 40000); // 20-60s
+        this.intervalId = setTimeout(() => {
+          const text =
+            this.messages[Math.floor(Math.random() * this.messages.length)];
+          this.sendBotMessage(text);
+          this.scheduleNext();
+        }, delay);
+      },
+
+      onUserMessage(messageText) {
+        // Bot will respond if user is chatting with the bot or random chance
+        const activeItem = document.querySelector(".chat-item.active");
+        const activeChat = activeItem ? activeItem.dataset.chat : null;
+        const root = app;
+
+        // If user message in bot chat, respond quickly
+        if (activeChat === this.id) {
+          const chatMessages = document.getElementById("chatMessages");
+          if (chatMessages) {
+            // show typing indicator
+            const typing = document.createElement("div");
+            typing.className = "message received typing-indicator";
+            typing.innerHTML = `
+              <div class="message-avatar"><div class="user-avatar">${this.avatar}</div></div>
+              <div class="message-content"><div class="message-bubble"><div class="typing-dots"><span></span><span></span><span></span></div></div></div>
+            `;
+            chatMessages.appendChild(typing);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+
+            setTimeout(() => {
+              typing.remove();
+              const reply =
+                this.messages[Math.floor(Math.random() * this.messages.length)];
+              this.sendBotMessage(reply, this.id);
+            }, 1200 + Math.floor(Math.random() * 1800));
+          }
+        } else {
+          // If not active with bot, small chance to reply in general
+          if (Math.random() < 0.25) {
+            setTimeout(() => {
+              const reply =
+                this.messages[Math.floor(Math.random() * this.messages.length)];
+              this.sendBotMessage(reply, this.id);
+            }, 2500 + Math.floor(Math.random() * 3000));
+          }
+        }
+      },
     },
 
     // ============================================

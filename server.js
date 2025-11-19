@@ -7,10 +7,29 @@
 const express = require("express");
 const path = require("path");
 const chalk = require("chalk");
+const session = require("express-session");
 
 const app = express();
 const port = process.env.PORT || 3000;
 const isDevelopment = process.env.NODE_ENV !== "production";
+
+// Parse JSON bodies for API endpoints
+app.use(express.json());
+
+// Session middleware (dev-friendly defaults) - replace store in production
+app.use(
+  session({
+    secret: process.env.SESSION_SECRET || "dev-secret-captea",
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+      httpOnly: true,
+      secure: false,
+      sameSite: "lax",
+      maxAge: 1000 * 60 * 60 * 24, // 1 day
+    },
+  })
+);
 
 // Security headers middleware
 app.use((req, res, next) => {
@@ -48,6 +67,13 @@ app.use(
     lastModified: true,
   })
 );
+
+// Mount API routes
+app.use("/api/auth", require("./routes/auth"));
+// Posts API
+app.use("/api/posts", require("./routes/posts"));
+// Profile API
+app.use("/api/profile", require("./routes/profile"));
 
 // SPA Fallback - serves index.html for all routes
 app.get("*", (req, res) => {
